@@ -1,376 +1,346 @@
 #!/usr/bin/env python3
-"""Shiba Barista Latte Art Sprint — one focused pour, drawn with PIL.
-1024x1024 PNG to /output/entry.png (falls back to ./output/entry.png)."""
-import math, os
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+"""Shiba Barista Latte Art Sprint - one original picture, drawn in code.
+
+A focused Shiba Inu barista (teal cap + apron, curled tail, tongue out,
+eyes locked on the cup) pours a thin milk stream from a tilted steel
+pitcher into an oversized ceramic cup, where it lands as a cream heart
+rosetta with tiny shiba ears. A wall clock, a sweat drop and a queue of
+waiting cups sell the "sprint" without cluttering the one clear moment.
+
+Pure Pillow, no network, no assets. Rendered at 3x supersampling and
+downscaled to a 1024x1024 PNG (<= 1 MiB) at /output/entry.png
+(or $MAKEFUN_OUTPUT_DIR/entry.png).
+"""
+import math
+import os
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 S = 3
 W = H = 1024
-img = Image.new("RGB", (W * S, H * S), (247, 217, 176))
-d = ImageDraw.Draw(img, "RGBA")
-INK = (74, 44, 26)
-CREAM = (255, 243, 220)
-ORANGE = (232, 138, 58)
-ORANGE_D = (199, 104, 38)
-TEAL = (47, 111, 106)
-TEAL_D = (34, 84, 82)
+INK = (74, 44, 28)
+CREAM = (255, 246, 231)
+ORANGE = (222, 126, 52)
+TEAL = (24, 105, 102)
+TEAL_D = (16, 78, 78)
+PINK = (244, 150, 150)
 
-def P(x, y): return (x * S, y * S)
-def box(x0, y0, x1, y1): return [x0 * S, y0 * S, x1 * S, y1 * S]
-def ell(b, fill, outline=None, w=6):
-    d.ellipse(box(*b), fill=fill, outline=outline, width=w * S if outline else 1)
-def rrect(b, r, fill, outline=None, w=6):
-    d.rounded_rectangle(box(*b), radius=r * S, fill=fill,
-                        outline=outline, width=w * S if outline else 1)
-def line(pts, fill, w=6):
-    d.line([P(x, y) for x, y in pts], fill=fill, width=w * S, joint="curve")
-def poly(pts, fill, outline=None, w=6):
-    d.polygon([P(x, y) for x, y in pts], fill=fill)
-    if outline:
-        d.line([P(x, y) for x, y in pts] + [P(*pts[0])], fill=outline,
-               width=w * S, joint="curve")
-def bez(p0, p1, p2, p3, n=28):
-    out = []
-    for i in range(n + 1):
-        t = i / n; u = 1 - t
-        out.append((u**3*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t**3*p3[0],
-                    u**3*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t**3*p3[1]))
-    return out
-def curve(pts, fill, w=6):
-    """Smooth polyline through pts via Catmull-Rom-ish bezier segments."""
-    if len(pts) < 3:
-        line(pts, fill, w); return
-    allp = []
-    ext = [pts[0]] + list(pts) + [pts[-1]]
-    for i in range(1, len(ext) - 2):
-        p0, p1, p2, p3 = ext[i-1], ext[i], ext[i+1], ext[i+2]
-        c1 = (p1[0] + (p2[0]-p0[0])/6, p1[1] + (p2[1]-p0[1])/6)
-        c2 = (p2[0] - (p3[0]-p1[0])/6, p2[1] - (p3[1]-p1[1])/6)
-        allp += bez(p1, c1, c2, p2, 16)
-    line(allp, fill, w)
-def heart(cx, cy, s, fill, outline=None, w=5):
-    pts = []
-    for i in range(61):
-        t = 2 * math.pi * i / 60
-        x = 16 * math.sin(t)**3
-        y = 13*math.cos(t) - 5*math.cos(2*t) - 2*math.cos(3*t) - math.cos(4*t)
-        pts.append((cx + x * s / 16, cy - y * s / 16))
-    poly(pts, fill, outline, w)
-def font(sz, bold=True):
-    name = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
-    for base in ("/usr/share/fonts/truetype/dejavu/", "/usr/share/fonts/"):
-        p = base + name
-        if os.path.exists(p):
-            return ImageFont.truetype(p, sz * S)
+
+def font(size):
+    for path in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                 "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"):
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size * S)
     return ImageFont.load_default()
-def text(x, y, s, sz, fill, anchor="mm"):
-    d.text(P(x, y), s, font=font(sz), fill=fill, anchor=anchor)
 
-# ---------- background: warm cafe wall ----------
-for y in range(H):
-    t = y / H
-    c = (int(250 - 26*t), int(222 - 44*t), int(182 - 52*t))
-    d.line([(0, y*S), (W*S, y*S)], fill=c, width=S)
-# big arch niche behind the shiba
-arch = [(120, 820), (120, 330)] + bez((120,330),(120,120),(300,52),(470,52)) \
-     + bez((470,52),(650,52),(800,140),(800,330)) + [(800, 820)]
-poly(arch, (243, 186, 128))
-arch2 = [(152, 820), (152, 340)] + bez((152,340),(152,152),(312,84),(470,84)) \
-      + bez((470,84),(632,84),(768,162),(768,340)) + [(768, 820)]
-poly(arch2, (250, 205, 155))
-# sun dots pattern on arch (subtle)
-for gx in range(200, 760, 92):
-    for gy in range(140, 760, 92):
-        if (gx // 92 + gy // 92) % 2 == 0:
-            ell((gx-7, gy-7, gx+7, gy+7), (244, 190, 132, 130))
 
-# menu board top-right: word + icons + chalk lines, no small text
-rrect((742, 58, 978, 292), 18, (52, 66, 62), INK, 7)
-rrect((758, 74, 962, 276), 12, None, (220, 230, 210), 3)
-text(860, 112, "MENU", 40, (255, 240, 205))
-line([(792, 142), (928, 142)], (255, 205, 130), 5)
-heart(800, 182, 17, (255, 170, 150))
-line([(832, 182), (930, 182)], (235, 240, 225), 9)
-# little cup icon
-poly([(784, 214), (816, 214), (812, 242), (788, 242)], None, (235, 240, 225), 5)
-d.arc(box(810, 218, 832, 238), -70, 80, fill=(235, 240, 225), width=5*S)
-line([(832, 228), (930, 228)], (235, 240, 225), 9)
-line([(782, 262), (880, 262)], (200, 215, 200), 8)
+class Canvas:
+    """Draw in 1024-space on a supersampled image."""
 
-# shelf top-left with jars + plant
-rrect((36, 238, 252, 258), 8, (146, 94, 56), INK, 6)
-for jx, jc in ((62, (214, 120, 84)), (126, (94, 150, 140)), (190, (232, 180, 92))):
-    rrect((jx, 168, jx+48, 240), 12, jc, INK, 6)
-    rrect((jx+4, 152, jx+44, 172), 7, (120, 78, 48), INK, 5)
-    ell((jx+12, 196, jx+36, 220), (255, 243, 220, 200))
-# pendant lights
-for lx in (150,):
-    line([(lx, 0), (lx, 66)], INK, 5)
-    poly([(lx-46, 118), (lx+46, 118), (lx+20, 66), (lx-20, 66)], (64, 96, 92), INK, 6)
-    ell((lx-17, 106, lx+17, 140), (255, 214, 130), INK, 5)
-    ell((lx-58, 96, lx+58, 168), (255, 220, 140, 46))
-# framed paw print on right wall
-rrect((884, 352, 976, 452), 12, CREAM, INK, 6)
-ell((916, 396, 946, 426), ORANGE_D)
-for tx in (908, 924, 940, 954):
-    ell((tx-7, 374, tx+7, 392), ORANGE_D)
+    def __init__(self):
+        self.img = Image.new("RGB", (W * S, H * S), (247, 227, 195))
+        self.d = ImageDraw.Draw(self.img, "RGBA")
 
-# ---------- curled tail (breed cue), left of body ----------
-tail = bez((238, 700), (120, 680), (96, 540), (176, 486)) \
-     + bez((176, 486), (238, 444), (306, 486), (292, 552)) \
-     + bez((292, 552), (282, 606), (226, 618), (206, 576))
-poly(tail, ORANGE, INK, 7)
-tail_in = bez((212, 640), (150, 612), (146, 528), (196, 500)) \
-        + bez((196, 500), (240, 476), (272, 510), (256, 552))
-curve(tail_in, CREAM, 26)
-curve(tail_in, INK, 4)
+    def box(self, b):
+        return [v * S for v in b]
 
-# ---------- body: shirt + apron ----------
-body = bez((300, 830), (292, 640), (330, 540), (420, 512)) \
-     + bez((420, 512), (540, 512), (600, 590), (612, 830))
-poly(body, (255, 248, 232), INK, 7)
-# apron
-apron = [(352, 830), (366, 606), (420, 560), (520, 560), (566, 612), (578, 830)]
-poly(apron, TEAL, INK, 7)
-line([(392, 592), (420, 512)], TEAL_D, 20)   # straps
-line([(540, 592), (516, 512)], TEAL_D, 20)
-line([(392, 592), (420, 512)], INK, 4)
-line([(540, 592), (516, 512)], INK, 4)
-rrect((408, 700, 524, 788), 14, TEAL_D, INK, 6)          # pocket
-line([(408, 724), (524, 724)], (255, 214, 130), 5)
-heart(466, 756, 17, (255, 214, 130))                      # pocket heart stitch
-# name tag with paw
-rrect((512, 620, 584, 668), 10, CREAM, INK, 5)
-ell((538, 640, 558, 658), ORANGE_D)
-for tx in (534, 546, 558):
-    ell((tx-5, 628, tx+5, 640), ORANGE_D)
-# neckerchief knot
-poly([(428, 516), (504, 516), (466, 576)], (214, 92, 70), INK, 6)
-ell((450, 506, 482, 538), (190, 74, 56), INK, 5)
+    def pts(self, p):
+        return [(x * S, y * S) for x, y in p]
 
-# ---------- head ----------
-# ears first
-for ex, flip in ((268, 1), (664, -1)):
-    ear = [(ex, 300), (ex + 34*flip, 118), (ex + 128*flip, 196),
-           (ex + 150*flip, 300)]
-    # rounded-ish ear via beziers
-    pts = bez(ear[0], (ex+8*flip, 190), (ex+22*flip, 140), ear[1]) \
-        + bez(ear[1], (ex+78*flip, 140), (ex+122*flip, 168), ear[2]) \
-        + bez(ear[2], (ex+150*flip, 240), (ex+152*flip, 272), ear[3])
-    poly(pts, ORANGE, INK, 7)
-    inner = bez((ex+38*flip, 272), (ex+44*flip, 196), (ex+52*flip, 162),
-                (ex+58*flip, 158)) \
-          + bez((ex+58*flip, 158), (ex+96*flip, 182), (ex+116*flip, 214),
-                (ex+120*flip, 262))
-    poly(inner, (248, 178, 160))
-# skull + cheeks (big, focal)
-head = bez((466, 168), (330, 168), (252, 262), (256, 392)) \
-     + bez((256, 392), (258, 500), (348, 566), (466, 566)) \
-     + bez((466, 566), (584, 566), (674, 500), (676, 392)) \
-     + bez((676, 392), (680, 262), (602, 168), (466, 168))
-poly(head, ORANGE, INK, 8)
-# cream muzzle / cheeks mask
-mask = bez((466, 356), (386, 356), (322, 420), (330, 486)) \
-     + bez((330, 486), (338, 544), (398, 566), (466, 566)) \
-     + bez((466, 566), (534, 566), (594, 544), (602, 486)) \
-     + bez((602, 486), (610, 420), (546, 356), (466, 356))
-poly(mask, CREAM)
-curve(bez((330, 486), (338, 544), (398, 566), (466, 566)), INK, 5)
-curve(bez((466, 566), (534, 566), (594, 544), (602, 486)), INK, 5)
-# forehead cream blaze + cheek tufts
-blaze = bez((466, 196), (440, 262), (444, 318), (466, 356)) \
-      + bez((466, 356), (488, 318), (492, 262), (466, 196))
-poly(blaze, (255, 236, 205))
-# (cheek fur is implied by the cream mask edge — no separate tufts)
-# barista flat cap between the ears
-cap = bez((330, 238), (344, 150), (420, 112), (466, 112)) \
-    + bez((466, 112), (520, 112), (590, 150), (602, 238)) \
-    + bez((602, 238), (520, 206), (412, 206), (330, 238))
-poly(cap, TEAL, INK, 7)
-curve(bez((330, 238), (412, 206), (520, 206), (602, 238)), TEAL_D, 16)
-# cap brim toward the cup (right)
-brim = bez((520, 222), (600, 200), (664, 216), (676, 240)) \
-     + bez((676, 240), (612, 252), (552, 244), (520, 222))
-poly(brim, TEAL_D, INK, 6)
-ell((452, 100, 480, 128), (255, 214, 130), INK, 5)   # cap button
-heart(466, 168, 15, (255, 214, 130))                  # cap heart badge
-# concentrated brows, angled down toward nose
-line([(350, 318), (420, 336)], INK, 12)
-line([(582, 318), (512, 336)], INK, 12)
-# eyes looking down-right at the cup
-for ex in (392, 540):
-    ell((ex-30, 352, ex+30, 404), (255, 255, 255), INK, 6)
-    ell((ex-4, 366, ex+30, 402), (46, 28, 18))
-    ell((ex+12, 370, ex+24, 382), (255, 255, 255))
-# nose + mouth + concentration tongue
-nose = bez((432, 446), (436, 424), (496, 424), (500, 446)) \
-     + bez((500, 446), (496, 472), (436, 472), (432, 446))
-poly(nose, (52, 32, 24), INK, 5)
-ell((448, 432, 472, 444), (255, 255, 255, 170))
-curve([(466, 470), (466, 492), (440, 504)], INK, 6)
-curve([(466, 492), (492, 504), (516, 496)], INK, 6)
-tongue = bez((492, 498), (524, 492), (540, 514), (528, 540)) \
-       + bez((528, 540), (518, 560), (492, 556), (488, 532)) \
-       + bez((488, 532), (486, 516), (488, 506), (492, 498))
-poly(tongue, (244, 130, 150), INK, 6)
-line([(510, 512), (512, 542)], (214, 96, 120), 5)
-# blush + sweat drop of effort (humor)
-ell((306, 452, 368, 486), (244, 150, 120, 150))
-ell((564, 452, 626, 486), (244, 150, 120, 150))
-drop = bez((652, 300), (636, 332), (636, 356), (652, 362)) \
-     + bez((652, 362), (668, 356), (668, 332), (652, 300))
-poly(drop, (140, 205, 235), INK, 5)
-ell((644, 336, 654, 350), (255, 255, 255, 200))
+    def ellipse(self, b, fill, outline=None, width=0):
+        self.d.ellipse(self.box(b), fill=fill, outline=outline,
+                       width=max(1, width * S) if width else 1)
 
-# ---------- counter ----------
-poly([(0, 800), (1024, 800), (1024, 862), (0, 862)], (176, 116, 72), INK, 7)
-line([(0, 800), (1024, 800)], (214, 156, 102), 10)
-poly([(0, 862), (1024, 862), (1024, 1024), (0, 1024)], (128, 80, 50))
-for px in range(64, 1024, 128):
-    line([(px, 868), (px, 1024)], (104, 62, 38), 6)
-line([(0, 862), (1024, 862)], INK, 7)
-# teal tile strip on counter front
-for tx in range(28, 1000, 84):
-    rrect((tx, 892, tx+58, 946), 10, (58, 120, 112, 160))
-# left paw resting on counter (steadying, concentration)
-ell((282, 776, 392, 838), ORANGE, INK, 7)
-for fx in (318, 348, 378):
-    line([(fx, 792), (fx-4, 818)], INK, 5)
-ell((306, 800, 368, 830), CREAM)
+    def circle(self, cx, cy, r, fill, outline=None, width=0):
+        self.ellipse([cx - r, cy - r, cx + r, cy + r], fill, outline, width)
 
-# ---------- right arm reaching to pitcher ----------
-arm = bez((592, 612), (680, 646), (772, 632), (836, 596)) \
-    + bez((836, 596), (850, 634), (796, 674), (712, 686)) \
-    + bez((712, 686), (644, 692), (596, 664), (592, 612))
-poly(arm, ORANGE, INK, 7)
-# shirt cuff at the shoulder end of the arm
-cuff = bez((592, 612), (624, 622), (640, 650), (632, 684)) \
-     + bez((632, 684), (606, 676), (592, 648), (592, 612))
-poly(cuff, (255, 248, 232), INK, 6)
+    def rrect(self, b, rad, fill, outline=None, width=0):
+        self.d.rounded_rectangle(self.box(b), radius=rad * S, fill=fill,
+                                 outline=outline,
+                                 width=max(1, width * S) if width else 1)
 
-# ---------- cup (foreground hero) + saucer ----------
-ell((540, 842, 892, 912), (90, 52, 30, 90))                    # shadow
-ell((548, 830, 884, 902), (255, 250, 238), INK, 7)             # saucer
-ell((592, 842, 840, 890), (238, 222, 196))
-# handle behind body right
-d.arc(box(806, 724, 902, 822), -78, 96, fill=INK, width=30*S)
-d.arc(box(806, 724, 902, 822), -78, 96, fill=(255, 250, 238), width=18*S)
-# cup body
-cup = bez((566, 738), (574, 822), (624, 872), (716, 872)) \
-    + bez((716, 872), (808, 872), (858, 822), (866, 738))
-poly(cup + [(866, 738), (566, 738)], (255, 250, 238), INK, 7)
-# teal band + paw print on cup
-band = bez((578, 792), (640, 830), (792, 830), (854, 792)) \
-     + bez((854, 792), (846, 824), (820, 848), (790, 860)) \
-     + bez((790, 860), (700, 878), (640, 864), (606, 842)) \
-     + bez((606, 842), (588, 826), (580, 810), (578, 792))
-poly(band, TEAL)
-# rim + coffee surface (ellipse = latte art canvas)
-ell((558, 692, 874, 782), (255, 250, 238), INK, 7)
-ell((580, 702, 852, 772), (122, 72, 40))
-ell((596, 708, 836, 766), (150, 94, 52))
-# rosetta leaves flanking the heart
-for lx, ly, sgn in ((652, 744, -1), (780, 744, 1)):
-    leaf = bez((lx, ly), (lx + 30*sgn, ly - 16), (lx + 44*sgn, ly - 2),
-               (lx + 34*sgn, ly + 10)) \
-         + bez((lx + 34*sgn, ly + 10), (lx + 18*sgn, ly + 14),
-               (lx + 4*sgn, ly + 8), (lx, ly))
-    poly(leaf, (255, 240, 214))
-    curve([(lx + 4*sgn, ly + 2), (lx + 20*sgn, ly - 2), (lx + 36*sgn, ly + 4)],
-          (150, 94, 52), 4)
-for dx, dy in ((630, 724), (802, 724), (648, 760), (784, 760)):
-    ell((dx-8, dy-5, dx+8, dy+5), (255, 240, 214))
-# THE heart — big, cream, unmistakable (squashed for ellipse perspective)
-heart_pts = []
-for i in range(61):
-    t = 2 * math.pi * i / 60
-    x = 16 * math.sin(t)**3
-    y = 13*math.cos(t) - 5*math.cos(2*t) - 2*math.cos(3*t) - math.cos(4*t)
-    heart_pts.append((716 + x * 3.4, 738 - y * 1.9))
-poly(heart_pts, (255, 244, 220))
-ell((688, 716, 706, 726), (255, 255, 255))
-# crema swirl arcs
-d.arc(box(612, 712, 700, 758), 100, 300, fill=(255, 230, 196), width=6*S)
-d.arc(box(736, 712, 824, 758), -120, 80, fill=(255, 230, 196), width=6*S)
-# paw print on the cup's white band (drawn after rim so it stays visible)
-ell((700, 792, 732, 814), TEAL_D)
-for tx in (694, 710, 726, 740):
-    ell((tx-7, 776, tx+7, 792), TEAL_D)
+    def rect(self, b, fill, outline=None, width=0):
+        self.d.rectangle(self.box(b), fill=fill, outline=outline,
+                         width=max(1, width * S) if width else 1)
 
-# ---------- pitcher, tilted, pouring ----------
-# body: tilted trapezoid, spout low-left toward cup heart
-pitch = [(668, 612), (700, 520), (726, 486), (828, 512), (852, 600),
-         (820, 668), (724, 664), (682, 640)]
-poly(pitch, (196, 206, 214), INK, 7)
-# milk surface at tilted mouth
-mouth = bez((700, 520), (726, 486), (800, 488), (828, 512)) \
-      + bez((828, 512), (786, 536), (728, 538), (700, 520))
-poly(mouth, (255, 250, 238), INK, 6)
-# steel shading + highlight
-poly([(724, 664), (760, 540), (800, 548), (820, 668)], (168, 182, 194))
-line([(716, 556), (700, 632)], (240, 248, 252), 12)
-# spout lip
-poly([(656, 632), (700, 520), (726, 540), (700, 626), (676, 644)],
-     (214, 224, 232), INK, 6)
-# handle right + gripping paw over it
-d.arc(box(822, 528, 902, 632), -80, 100, fill=INK, width=26*S)
-d.arc(box(822, 528, 902, 632), -80, 100, fill=(150, 164, 178), width=15*S)
-ell((816, 540, 892, 612), ORANGE, INK, 7)
-for fx in (840, 862):
-    line([(fx, 552), (fx-6, 592)], INK, 5)
-ell((832, 572, 876, 604), CREAM)
+    def poly(self, p, fill, outline=None, width=0):
+        self.d.polygon(self.pts(p), fill=fill)
+        if outline and width:
+            self.line(p + [p[0]], outline, width, joint="curve")
 
-# ---------- milk stream: spout -> heart ----------
-stream = bez((682, 622), (694, 668), (706, 700), (714, 726)) \
-       + bez((714, 726), (722, 700), (712, 660), (700, 630))
-poly(stream, (255, 250, 238))
-curve(bez((688, 626), (700, 670), (708, 700), (714, 724)), (255, 255, 255), 5)
-# splash ripples + droplets where stream lands
-ell((688, 722, 744, 742), None, (255, 240, 214), 5)
-for dx, dy, r in ((676, 706, 7), (752, 700, 6), (736, 682, 5), (694, 684, 5)):
-    ell((dx-r, dy-r, dx+r, dy+r), (255, 250, 238), INK, 3)
-# sparkles of a perfect pour
-for sx, sy, ss in ((640, 520, 13), (806, 448, 14)):
-    poly([(sx, sy-ss), (sx+ss//3, sy-ss//3), (sx+ss, sy), (sx+ss//3, sy+ss//3),
-          (sx, sy+ss), (sx-ss//3, sy+ss//3), (sx-ss, sy), (sx-ss//3, sy-ss//3)],
-         (255, 206, 92), INK, 3)
-# steam curls from cup
-for sx in (606,):
-    curve([(sx, 684), (sx-20, 642), (sx+12, 604), (sx-10, 566)],
-          (255, 255, 255, 165), 15)
+    def line(self, p, fill, width, joint=None):
+        self.d.line(self.pts(p), fill=fill, width=max(1, int(width * S)),
+                    joint=joint)
 
-# ---------- foreground props: croissant plate + beans ----------
-ell((84, 884, 330, 946), (90, 52, 30, 80))
-ell((92, 872, 322, 936), (255, 250, 238), INK, 6)
-cro = bez((128, 896), (150, 848), (216, 832), (262, 858)) \
-    + bez((262, 858), (292, 876), (286, 904), (252, 908)) \
-    + bez((252, 908), (200, 922), (142, 918), (128, 896))
-poly(cro, (222, 156, 84), INK, 6)
-for cx in (168, 206, 242):
-    curve([(cx, 852), (cx-8, 880), (cx-2, 906)], (178, 112, 54), 7)
-for bx, by, ang in ((430, 912, 20), (478, 934, -30), (920, 922, 40),
-                    (964, 890, -15), (396, 946, 55)):
-    bean = Image.new("RGBA", (64*S, 64*S), (0, 0, 0, 0))
-    bd = ImageDraw.Draw(bean)
-    bd.ellipse(box(8, 18, 56, 46), fill=(110, 66, 38), outline=INK, width=5*S)
-    bd.line([P(14, 32), P(50, 32)], fill=(74, 44, 26), width=5*S)
-    bean = bean.rotate(ang, resample=Image.BICUBIC, center=(32*S, 32*S))
-    img.paste(bean, (int((bx-32)*S), int((by-32)*S)), bean)
-d = ImageDraw.Draw(img, "RGBA")
-# soft warm vignette corners
-vig = Image.new("L", (W*S, H*S), 0)
-vd = ImageDraw.Draw(vig)
-vd.ellipse(box(-260, -260, 1284, 1284), fill=255)
-vig = vig.filter(ImageFilter.GaussianBlur(90*S))
-dark = Image.new("RGB", (W*S, H*S), (120, 70, 40))
-img = Image.composite(img, Image.blend(img, dark, 0.35), vig)
+    def arc(self, b, a0, a1, fill, width):
+        self.d.arc(self.box(b), a0, a1, fill=fill,
+                   width=max(1, int(width * S)))
 
-out = img.resize((W, H), Image.LANCZOS)
-os.makedirs("/output", exist_ok=True)
-try:
-    out.save("/output/entry.png", optimize=True)
-    print("wrote /output/entry.png")
-except OSError:
-    os.makedirs("output", exist_ok=True)
-    out.save("output/entry.png", optimize=True)
-    print("wrote output/entry.png")
+    def pieslice(self, b, a0, a1, fill, outline=None, width=0):
+        self.d.pieslice(self.box(b), a0, a1, fill=fill, outline=outline,
+                        width=max(1, width * S) if width else 1)
+
+    def text(self, xy, s, size, fill, anchor="mm"):
+        self.d.text((xy[0] * S, xy[1] * S), s, font=font(size), fill=fill,
+                    anchor=anchor)
+
+    def heart(self, cx, cy, r, fill, outline=None, width=0):
+        pts = []
+        for i in range(61):
+            t = 2 * math.pi * i / 60
+            x = 16 * math.sin(t) ** 3
+            y = (13 * math.cos(t) - 5 * math.cos(2 * t)
+                 - 2 * math.cos(3 * t) - math.cos(4 * t))
+            pts.append((cx + x * r / 16, cy - y * r / 16))
+        self.poly(pts, fill, outline, width)
+
+    def bean(self, cx, cy, r, angle):
+        layer = Image.new("RGBA", (int(r * 4 * S), int(r * 4 * S)),
+                          (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        c = r * 2 * S
+        ld.ellipse([c - r * S, c - r * 0.72 * S, c + r * S, c + r * 0.72 * S],
+                   fill=(110, 66, 38), outline=INK, width=3 * S)
+        ld.arc([c - r * 0.8 * S, c - r * 0.55 * S, c + r * 0.8 * S,
+                c + r * 0.55 * S], 15, 165, fill=(74, 44, 28), width=3 * S)
+        layer = layer.rotate(angle, resample=Image.BICUBIC)
+        self.img.paste(layer, (int((cx - r * 2) * S), int((cy - r * 2) * S)),
+                       layer)
+        self.d = ImageDraw.Draw(self.img, "RGBA")
+
+    def sparkle(self, cx, cy, r, fill=(255, 196, 64)):
+        pts = [(cx, cy - r), (cx + r * 0.28, cy - r * 0.28), (cx + r, cy),
+               (cx + r * 0.28, cy + r * 0.28), (cx, cy + r),
+               (cx - r * 0.28, cy + r * 0.28), (cx - r, cy),
+               (cx - r * 0.28, cy - r * 0.28)]
+        self.poly(pts, fill, INK, 3)
+
+    def glow(self, cx, cy, r, rgba):
+        layer = Image.new("RGBA", self.img.size, (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        ld.ellipse([(cx - r) * S, (cy - r) * S, (cx + r) * S, (cy + r) * S],
+                   fill=rgba)
+        layer = layer.filter(ImageFilter.GaussianBlur(20 * S))
+        base = self.img.convert("RGBA")
+        self.img = Image.alpha_composite(base, layer).convert("RGB")
+        self.d = ImageDraw.Draw(self.img, "RGBA")
+
+
+def background(c):
+    for y in range(H):
+        t = y / H
+        col = tuple(int(a + (b - a) * t)
+                    for a, b in zip((250, 232, 200), (238, 196, 146)))
+        c.d.line([(0, y * S), (W * S, y * S)], fill=col)
+    c.rrect([150, 70, 830, 860], 300, (244, 205, 158))     # cafe arch
+    c.rrect([185, 105, 795, 860], 270, (248, 218, 175))
+    c.glow(770, 720, 330, (255, 190, 110, 70))
+    # wall clock: the sprint deadline
+    c.circle(118, 128, 72, CREAM, INK, 7)
+    c.circle(118, 128, 58, (255, 251, 240))
+    for ang in range(0, 360, 30):
+        a = math.radians(ang)
+        c.line([(118 + 46 * math.sin(a), 128 - 46 * math.cos(a)),
+                (118 + 54 * math.sin(a), 128 - 54 * math.cos(a))], INK, 5)
+    c.line([(118, 128), (118, 86)], INK, 8)
+    c.line([(118, 128), (152, 142)], (214, 70, 60), 8)
+    c.circle(118, 128, 8, INK)
+    for dy in (-30, 6, 42):
+        c.line([(26, 128 + dy), (52, 128 + dy)], (196, 140, 90), 7)
+    # shelf with jars
+    c.rect([36, 300, 252, 318], (146, 96, 58), INK, 4)
+    for x, col in ((58, (214, 110, 92)), (126, (94, 156, 158)),
+                   (194, (232, 178, 92))):
+        c.rrect([x, 228, x + 46, 300], 10, col, INK, 5)
+        c.rrect([x + 4, 214, x + 42, 232], 6, (110, 72, 44), INK, 4)
+        c.circle(x + 23, 266, 12, (255, 246, 231, 220))
+    # menu board
+    c.rrect([782, 52, 978, 272], 22, (34, 66, 64), INK, 7)
+    c.rrect([798, 68, 962, 256], 14, None, (255, 246, 231), 3)
+    c.text((880, 108), "MENU", 44, CREAM)
+    c.line([(828, 140), (932, 140)], (232, 178, 92), 5)
+    c.heart(838, 182, 17, PINK)
+    c.line([(868, 182), (934, 182)], CREAM, 8)
+    c.rrect([820, 212, 856, 238], 6, None, CREAM, 5)
+    c.arc([848, 214, 874, 240], -80, 80, CREAM, 5)
+    c.line([(886, 226), (934, 226)], CREAM, 8)
+    # hanging lamp
+    c.line([(700, 0), (700, 62)], INK, 5)
+    c.poly([(652, 118), (748, 118), (722, 62), (678, 62)], TEAL, INK, 5)
+    c.circle(700, 126, 15, (255, 214, 120), INK, 4)
+    c.glow(700, 150, 120, (255, 205, 110, 55))
+
+
+def counter(c):
+    c.rect([0, 828, 1024, 1024], (150, 98, 60))
+    c.rect([0, 812, 1024, 848], (176, 120, 74), INK, 5)
+    for x in range(128, 1024, 128):
+        c.line([(x, 852), (x, 1024)], (122, 78, 46), 5)
+    c.rect([0, 848, 1024, 862], (122, 78, 46))
+    # croissant on a plate
+    c.ellipse([52, 872, 300, 930], CREAM, INK, 5)
+    c.ellipse([86, 880, 266, 920], (240, 228, 208))
+    c.poly([(105, 900), (128, 862), (168, 848), (205, 852), (240, 872),
+            (252, 900), (225, 912), (140, 914)], (222, 160, 84), INK, 5)
+    for x0, x1 in ((140, 152), (176, 182), (212, 206)):
+        c.line([(x0, 862), (x1, 904)], (178, 116, 54), 6)
+    # queue of waiting cups on saucers: the sprint
+    for i, x in enumerate((326, 404, 482)):
+        y = 756 - i * 6
+        c.ellipse([x - 8, y + 52, x + 76, y + 72], CREAM, INK, 4)
+        c.poly([(x, y), (x + 64, y), (x + 56, y + 54), (x + 8, y + 54)],
+               (255, 251, 240), INK, 5)
+        c.arc([x + 54, y + 8, x + 86, y + 44], -80, 80, INK, 5)
+        c.ellipse([x + 2, y - 8, x + 62, y + 10], (122, 76, 44), INK, 3)
+        c.heart(x + 32, y + 30, 11, (214, 110, 92))
+    c.bean(620, 930, 26, 25)
+    c.bean(676, 962, 24, -30)
+    c.bean(150, 972, 24, 55)
+    c.bean(952, 968, 25, -15)
+
+
+def shiba(c):
+    # curled tail: a filled curl overlapping the body so it reads attached
+    c.circle(252, 624, 98, ORANGE, INK, 8)
+    c.circle(252, 624, 58, (248, 218, 175), INK, 5)
+    c.arc([176, 548, 328, 700], 160, 430, CREAM, 30)
+    c.poly([(306, 690), (352, 756), (272, 758)], ORANGE, INK, 6)
+    # torso: cream shirt + teal apron
+    c.poly([(330, 560), (600, 560), (632, 830), (298, 830)],
+           (255, 244, 222), INK, 7)
+    c.poly([(356, 556), (574, 556), (610, 830), (320, 830)], TEAL, INK, 7)
+    c.line([(392, 556), (420, 486)], TEAL_D, 26)
+    c.line([(538, 556), (510, 486)], TEAL_D, 26)
+    c.rrect([398, 652, 512, 734], 16, TEAL_D, INK, 5)      # pocket
+    c.line([(398, 676), (512, 676)], (232, 178, 92), 5)
+    c.heart(455, 706, 20, (255, 205, 110))
+    c.rrect([486, 584, 564, 634], 10, CREAM, INK, 5)       # name tag
+    c.circle(525, 616, 12, ORANGE)
+    for dx in (-18, -6, 6, 18):
+        c.circle(525 + dx, 598, 6, ORANGE)
+    # left arm + paw on the counter (round-capped outlined stroke)
+    for col, wd in ((INK, 84), ((255, 244, 222), 66)):
+        c.line([(338, 592), (306, 680), (298, 752)], col, wd)
+        for px, py in ((338, 592), (306, 680), (298, 752)):
+            c.circle(px, py, wd // 2, col)
+    c.line([(314, 698), (302, 740)], TEAL, 68)
+    c.ellipse([238, 760, 356, 826], ORANGE, INK, 7)
+    c.ellipse([268, 782, 326, 818], CREAM)
+    for x in (282, 302, 322):
+        c.line([(x, 766), (x, 786)], INK, 5)
+    # ears
+    c.poly([(268, 300), (300, 92), (420, 196)], ORANGE, INK, 8)
+    c.poly([(300, 262), (322, 150), (382, 204)], PINK)
+    c.poly([(668, 300), (636, 92), (516, 196)], ORANGE, INK, 8)
+    c.poly([(636, 262), (614, 150), (554, 204)], PINK)
+    # head + blaze + muzzle
+    c.ellipse([238, 168, 698, 580], ORANGE, INK, 8)
+    c.poly([(448, 196), (488, 196), (478, 360), (458, 360)], CREAM)
+    c.ellipse([318, 372, 618, 566], CREAM, INK, 6)
+    # cap with brim
+    c.pieslice([292, 96, 644, 330], 180, 360, TEAL, INK, 8)
+    c.ellipse([470, 196, 724, 252], TEAL_D, INK, 7)
+    c.circle(468, 104, 17, (255, 205, 110), INK, 5)
+    c.heart(468, 168, 24, (255, 205, 110))
+    # focused brows + eyes locked down-right on the pour
+    c.line([(330, 322), (420, 344)], INK, 15)
+    c.line([(606, 322), (516, 344)], INK, 15)
+    for cx in (388, 548):
+        c.ellipse([cx - 42, 356, cx + 42, 440], (255, 255, 255), INK, 6)
+        c.circle(cx + 17, 412, 24, (40, 26, 20))
+        c.circle(cx + 25, 402, 8, (255, 255, 255))
+    c.ellipse([430, 446, 506, 496], (52, 34, 28), INK, 5)  # nose
+    c.ellipse([452, 456, 482, 472], (140, 110, 100))
+    c.line([(468, 496), (468, 520)], INK, 6)
+    c.arc([420, 492, 468, 540], 20, 110, INK, 6)
+    c.rrect([474, 508, 528, 576], 26, (244, 128, 152), INK, 6)  # tongue
+    c.line([(501, 522), (501, 556)], (214, 92, 118), 5)
+    c.ellipse([292, 452, 368, 492], (244, 150, 150, 150))  # blush
+    c.ellipse([568, 452, 644, 492], (244, 150, 150, 150))
+    drop = [(676 + 26 * math.sin(t) * math.sin(t / 2) ** 3,
+             372 - 44 * math.cos(t)) for t in
+            [i * math.pi / 24 for i in range(49)]]
+    c.poly(drop, (130, 200, 240), INK, 5)                  # sweat drop
+    c.circle(664, 388, 7, (255, 255, 255))
+
+
+def pour(c):
+    # right arm with a real outline: ink under-stroke, cream over it
+    for col, wd in ((INK, 82), ((255, 244, 222), 64)):
+        c.line([(588, 636), (684, 628), (776, 592)], col, wd)
+        for px, py in ((588, 636), (684, 628), (776, 592)):
+            c.circle(px, py, wd // 2, col)
+    c.line([(636, 632), (680, 628)], TEAL, 66)             # cuff
+    # steel pitcher tilted toward the cup: slanted opening, beak spout
+    body = [(730, 512), (772, 466), (844, 452), (876, 486), (886, 584),
+            (860, 650), (792, 666), (738, 646), (712, 580), (714, 540)]
+    c.poly(body, (176, 192, 206), INK, 8)
+    c.poly([(730, 512), (792, 472), (802, 658), (738, 646), (712, 580),
+            (714, 540)], (210, 224, 236))                  # highlight side
+    c.poly([(720, 540), (742, 646), (702, 628), (660, 584)],
+           (150, 168, 184), INK, 7)                        # spout beak
+    tilt = math.radians(-14)
+    top = [(800 + 78 * math.cos(t) * math.cos(tilt)
+            - 26 * math.sin(t) * math.sin(tilt),
+            476 + 78 * math.cos(t) * math.sin(tilt)
+            + 26 * math.sin(t) * math.cos(tilt))
+           for t in [i * math.pi / 30 for i in range(61)]]
+    c.poly(top, (255, 251, 240), INK, 6)                   # milk surface
+    c.arc([830, 486, 946, 630], -78, 82, INK, 17)          # handle
+    c.arc([830, 486, 946, 630], -78, 82, (120, 138, 156), 9)
+    c.ellipse([848, 528, 936, 612], ORANGE, INK, 7)        # gripping paw
+    c.ellipse([872, 556, 924, 600], CREAM)
+    for x in (880, 900, 918):
+        c.line([(x, 534), (x, 556)], INK, 5)
+    stream = [(666, 592), (682, 586), (758, 724), (744, 730)]
+    c.poly(stream, (255, 251, 240), (178, 152, 122), 4)    # milk stream
+    for x, y, r in ((700, 652, 6), (726, 694, 5), (686, 618, 5)):
+        c.circle(x, y, r, (255, 251, 240), (214, 196, 170), 2)
+
+
+def cup(c):
+    c.ellipse([586, 866, 954, 932], CREAM, INK, 6)         # saucer
+    c.ellipse([646, 880, 894, 920], (238, 226, 204))
+    c.arc([862, 722, 978, 848], -82, 82, INK, 26)          # handle
+    c.arc([862, 722, 978, 848], -82, 82, TEAL, 14)
+    # deep ceramic bowl: sides curve down to a small foot
+    left = [(600, 742), (606, 800), (632, 852), (678, 884), (730, 894)]
+    right = [(810, 894), (862, 884), (908, 852), (934, 800), (940, 742)]
+    c.poly(left + right, TEAL, INK, 8)
+    c.poly([(618, 798), (922, 798), (906, 838), (634, 838)], CREAM)
+    c.circle(770, 826, 11, TEAL)                           # paw emblem
+    for dx in (-19, -6, 6, 19):
+        c.circle(770 + dx, 810, 6, TEAL)
+    c.ellipse([646, 884, 894, 906], TEAL_D, INK, 5)        # foot
+    c.ellipse([592, 688, 948, 796], CREAM, INK, 8)         # rim
+    c.ellipse([614, 700, 926, 784], (122, 76, 44), (92, 54, 30), 4)
+    for side in (-1, 1):                                  # rosetta leaves
+        for i in range(3):
+            cx = 770 + side * (72 + i * 30)
+            cy = 728 + i * 11
+            c.ellipse([cx - 19, cy - 8, cx + 19, cy + 8], (243, 222, 190))
+    c.heart(770, 740, 50, (255, 244, 220))                 # latte heart
+    c.heart(770, 740, 32, (250, 226, 188))
+    for x0 in (656,):                                      # one steam curl
+        pts = [(x0 + 13 * math.sin(i / 2.4), 668 - i * 12) for i in range(6)]
+        c.line(pts, (210, 196, 178, 190), 9)
+    c.sparkle(952, 660, 16)
+
+
+def main():
+    c = Canvas()
+    background(c)
+    shiba(c)
+    counter(c)
+    pour(c)
+    cup(c)
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    os.makedirs(out_dir, exist_ok=True)
+    img = c.img.resize((W, H), Image.LANCZOS)
+    path = os.path.join(out_dir, "entry.png")
+    img.save(path, optimize=True)
+    print(f"wrote {path} {os.path.getsize(path)} bytes")
+
+
+if __name__ == "__main__":
+    main()
